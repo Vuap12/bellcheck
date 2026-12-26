@@ -152,7 +152,7 @@ Each step is one or more commits in `bellcheck`:
 1. What error does the host return when a `MuxedAddress` is used as a storage key on testnet?
 2. What error does the host return when a plain `Address` parameter receives a `W` address?
 3. What is the exact command or key option that produces a `W` testnet address with Stellar CLI 30.0.1?
-4. Pin versions for `syn`, `clap`, `serde`, `serde_json`, `cargo-lock` at first build. Checked on crates.io: `syn` 3.0, `clap` 4.6, `serde` 1.0, `serde_json` 1.0, `cargo-lock` 11.1, `semver` 1.0, `thiserror` 2.0.
+4. Resolved: pinned `syn` 3.0, `clap` 4.6, `serde` 1.0.230, `serde_json` 1.0.157, `cargo-lock` 11.1, `semver` 1.0.28, `thiserror` 2.0.24, `time` 0.3, with rustc 1.101.0 in `rust-toolchain.toml`.
 
 Post-POC questions: the auth context variant name for external executables, and the RPC call that reads the contract spec.
 

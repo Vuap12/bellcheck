@@ -156,8 +156,8 @@ Severity: error. Confidence: high. Applies to: each function body in a `.rs` fil
 
 1. Collect locals that are `MuxedAddress`: parameters typed `MuxedAddress`, `let x: MuxedAddress = ...`, and `let x = y;` or `let x = y.clone();` where `y` is already tracked. Resolve simple `use` aliases in the same file.
 2. Find storage calls of the form `env.storage().<tier>.<method>(KEY, ...)`, where tier is `persistent`, `instance` or `temporary` and method is `get`, `set`, `has`, `remove` or `extend_ttl`.
-3. Flag when `KEY` mentions a tracked local directly, or inside a tuple, array, or call expression (tuple struct, struct, enum constructor). Recurse through `&`, parentheses, `clone()` and other method receivers.
-4. Do not flag `to.address()` results. The base address is allowed and is the recommended fix. Do not flag any other method call named `address`.
+3. Flag when `KEY` mentions a tracked local directly, or inside a tuple, array, struct, or constructor call whose last path segment starts with an uppercase letter (tuple struct or enum constructor). Recurse through `&`, parentheses, `clone()`, `to_val()` and `as_val()`. Helper function calls such as `key_for(&to)` are not followed.
+4. Do not flag `to.address()` results. The base address is allowed and is the recommended fix. Other method calls (except `clone()`, `to_val()` and `as_val()`) are not followed.
 
 Why: Protocol 30 (CAP-84). A muxed contract address cannot be used in a contract storage key. The host traps.
 
