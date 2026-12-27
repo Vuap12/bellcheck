@@ -2,7 +2,7 @@
 
 A Protocol 28 and 30 migration checker for Soroban contracts. Built for Stellar Hacks: Full Orbit.
 
-Status: POC scope frozen, 26 December 2026. Submission deadline: 29 December 2026. The DoraHacks countdown is the official clock.
+Status: POC scope frozen on 26 December 2026; add-on items completed on 27 December 2026. Submission deadline: 29 December 2026. The DoraHacks countdown is the official clock.
 
 ## 1. One-line pitch
 
@@ -35,12 +35,12 @@ Not for: end users, merchants, or anyone who wants a general security audit.
 
 ### In scope
 
-A Rust command line tool with one command and a small rule set.
+A Rust command line tool with two commands (`scan` and `chain`) and a small rule set.
 
 1. `bellcheck scan <path>`: reads a Soroban crate or workspace and reports findings. Static analysis with `syn` plus `Cargo.lock` parsing. No network, no build of scanned code.
 2. Rules: BELL001, BELL002, BELL003, BELL004, BELL005 (table below). Add-on: BELL002C on a deployed contract spec through `bellcheck chain <contract-id>` (read-only `getLedgerEntries` calls to Stellar RPC), or on a local Wasm file with `--wasm <FILE>` (no network), with optional `--source <PATH>` for source lines.
 3. Reports: text for humans, JSON for tools, SARIF 2.1.0 for GitHub code scanning.
-4. Fixture contracts in `fixtures/` inside this repository: one broken and one fixed contract for BELL001 and for BELL002, deployed to Stellar testnet. The failing and passing transactions are the proof that each rule describes real behavior.
+4. Fixture contracts in `fixtures/` inside this repository: one broken and one fixed contract for BELL001 and for BELL002, plus `external_ref_owner` for BELL002C over a CAP-85 external reference, deployed to Stellar testnet. The failing and passing transactions are the proof that each rule describes real behavior.
 5. `make demo`: offline, from this one repository. Shows each broken fixture flagged, each fixed fixture clean, and prints the recorded evidence.
 6. `make demo-live`: redeploys the fixtures to testnet (needs stellar-cli and a funded testnet identity).
 7. CI: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`.
@@ -52,10 +52,10 @@ A Rust command line tool with one command and a small rule set.
 |---|---|---|---|---|---|
 | BELL001 | muxed-storage-key | per-file | error | high | A `MuxedAddress` value (or a tuple or struct built from one) used as a storage key. The host traps. |
 | BELL002 | plain-address-destination | per-file | warn | medium | A transfer-like public contract function whose destination parameter is a plain `Address`. The host rejects `W` and `M` addresses. A review prompt, not a bug. |
-| BELL003 | muxed-id-assumes-account | per-file | warn | low | A read of `MuxedAddress::id()` on a muxed value. In v30 the base address may be a contract, not an account. A review prompt. |
+| BELL003 | muxed-id-assumes-account | per-file | warn | low | A read of `MuxedAddress::id()` on a tracked muxed value, except a direct struct field value such as a `to_muxed_id: to.id()` event field. In v30 the base address may be a contract, not an account. A review prompt. |
 | BELL004 | custom-account-external-ref | per-file | warn | medium | A custom account `__check_auth` that handles contract creation but has no `ContractExecutable::ExternalRef` arm (CAP-85). |
 | BELL005 | sdk-cli-mismatch | whole project | error | high | More than one soroban-sdk major version in `Cargo.lock`, or a detected or given stellar-cli that is older than the soroban-sdk needs. |
-| BELL002C | chain-plain-address-destination | deployed spec | warn | medium | BELL002 run on the function spec of a deployed Wasm contract over Stellar RPC (`bellcheck chain`). |
+| BELL002C | chain-plain-address-destination | deployed or local spec | warn | medium | BELL002 run on the function spec of a deployed contract over Stellar RPC (`bellcheck chain`) or a local Wasm file (`bellcheck chain --wasm`). |
 
 ### Deferred (after the POC, in this order)
 
@@ -115,7 +115,7 @@ Our searches were limited. Do not claim "first" or "only" in public text.
 ## 8. Constraints and risks
 
 - Provenance: only work in the hackathon window counts. All code written fresh in these repositories. Do not import code from Tollcraft, Airlock or Gauge.
-- False alarms: BELL002 works from function and parameter names. Mitigation: confidence levels, wording that says "compatibility warning", a limits section.
+- False alarms: BELL002, BELL002C and BELL003 work from syntax, names and types. Mitigation: confidence levels, wording that says "compatibility warning" or "review prompt", a limits section.
 - Rule drift: CAP text and SDK may differ from our notes. Mitigation: a testnet experiment per rule before the rule is called done.
 - Audience size: developer tooling has a smaller audience than payments. Mitigation: lead with the testnet proof and the real migration risk.
 - Ethics: scan only public code. Never name or contact other hackathon entries.

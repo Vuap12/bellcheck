@@ -6,7 +6,7 @@
 |---|---|---|
 | `bellcheck` | The CLI, its fixtures, scripts and recorded evidence. A judge who clones this repository can run the whole demo offline. | Active, source of truth |
 | `bellcheck-fixtures` | Standalone copy of the fixture contracts, the deploy script and `docs/EVIDENCE.md`, for readers who want the "runs on Stellar" proof without the tool. | Mirror of files in `bellcheck` |
-| `bellcheck-action` | Reusable GitHub Action that runs Bellcheck in CI and uploads SARIF. | Planned, post-POC. README only. |
+| `bellcheck-action` | Reusable GitHub Action that runs Bellcheck in CI and uploads SARIF. | Active, `v1` tag. |
 
 No repository depends on another at run time. `make demo` in `bellcheck` works with no network and no second clone. When a fixture or the evidence changes, `bellcheck` changes first, then `bellcheck-fixtures` is updated to the same content.
 
@@ -95,7 +95,7 @@ Rules for the layout:
 - Do not add top-level folders without asking.
 - Generated files (`target/`, `out/`) are gitignored.
 - `fixtures/` is its own Cargo workspace so soroban-sdk 30 cannot collide with the tool's dependencies.
-- Chain mode, when built after the POC, adds `crates/bellcheck-chain/` and a `chain` subcommand. Not before.
+- Chain mode uses `crates/bellcheck-chain/` and the `chain` subcommand.
 
 ## bellcheck-fixtures
 
@@ -110,12 +110,13 @@ bellcheck-fixtures/
 └── docs/EVIDENCE.md             Copy of bellcheck/docs/EVIDENCE.md
 ```
 
-## bellcheck-action (planned, post-POC)
+## bellcheck-action
 
 ```text
 bellcheck-action/
-├── README.md                    Status: planned. Planned inputs, outputs, example workflow.
+├── action.yml                   Composite action: install bellcheck, run scan, upload SARIF
+├── README.md                    Inputs, outputs, example workflow
 └── LICENSE                      Apache-2.0
 ```
 
-The `action.yml`, version tags and the example SARIF upload workflow are added when the action is implemented. Publishing an `action.yml` before it works would break the "only claim what runs" rule.
+The action is published with tag `v1`. Its README has the full input list and example workflow.

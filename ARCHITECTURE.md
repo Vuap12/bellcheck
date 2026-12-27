@@ -4,9 +4,9 @@ Read `ARCHITECTURE_ESSENTIALS.md` first. This file is the detail behind it. Wher
 
 ## 1. Goals and non-goals
 
-Goals: a fast, deterministic, offline static checker for Protocol 28 and 30 migration behavior, with evidence from real testnet transactions, runnable from one clone.
+Goals: a fast, deterministic static checker for Protocol 28 and 30 migration behavior, with evidence from real testnet transactions, runnable from one clone. Chain mode adds an optional read-only RPC check.
 
-Non-goals (POC): general vulnerability detection, runtime monitoring, auto-fix, AI analysis, a hosted service, chain mode, HTML reports, a GitHub Action.
+Non-goals (POC): general vulnerability detection, runtime monitoring, auto-fix, AI analysis, a hosted service, HTML reports.
 
 ## 2. Tech stack (POC)
 
@@ -20,7 +20,7 @@ Non-goals (POC): general vulnerability detection, runtime monitoring, auto-fix, 
 | Versions | `semver` | Compares stellar-cli and soroban-sdk versions. |
 | Errors | `thiserror` | Typed errors. |
 | Clock | `time` (only in the CLI layer) | RFC 3339 timestamp for the report. Rules never read it. |
-| Chain mode | `ureq` (rustls), `stellar-xdr` (base64), `stellar-strkey`, `base64` | Read a deployed contract spec over Stellar RPC for BELL002C. |
+| Chain mode | `ureq` (rustls), `stellar-xdr` (base64), `stellar-strkey` | Read a deployed contract or local Wasm spec for BELL002C. |
 | Tests | `cargo test`, `insta` snapshots, `assert_cmd` + `predicates`, `tempfile` | Golden files for report output and CLI exit codes. |
 | Fixtures | Soroban contracts on soroban-sdk 30.0.0, built with stellar-cli 30.0.1 | Real behavior on testnet. |
 | Scripts | POSIX shell and `make` | One-command demo. |
@@ -43,11 +43,12 @@ No async runtime, no database, no web server, no AI service. `scan` makes no net
                 |    stellar-cli version (CLI flag or PATH detect)  |
                 |            |                                      |
                 |            v                                      |
-                |  file rules (BELL001, BELL002) on each SourceFile |
+                |  file rules (BELL001 to BELL004) on each SourceFile |
                 |  project rules (BELL005) on the Project           |
                 |                                                   |
-                | bellcheck chain <contract-id>                     |
-                |   RPC getLedgerEntries -> instance -> Wasm       |
+                | bellcheck chain [<contract-id> | --wasm FILE]     |
+                |   RPC getLedgerEntries -> instance -> executable |
+                |   ExternalRef tag entry or code entry -> Wasm    |
                 |   contractspecv0 -> BELL002C on the spec         |
                 |            |                                      |
                 |            v                                      |
@@ -66,7 +67,7 @@ Everything between "load" and "report writers" is a pure function over in-memory
 |---|---|---|
 | `bellcheck-core` | Data models, rule traits, rule registry, project loading, scan engine, the rules | `syn`, `proc-macro2`, `serde`, `cargo-lock`, `semver`, `thiserror` |
 | `bellcheck-report` | Text, JSON and SARIF writers | `bellcheck-core`, `serde_json` |
-| `bellcheck-chain` | Read a deployed contract spec over Stellar RPC and run BELL002C | `bellcheck-core`, `stellar-xdr`, `stellar-strkey`, `base64`, `ureq`, `serde_json` |
+| `bellcheck-chain` | Read a deployed contract or local Wasm spec and run BELL002C | `bellcheck-core`, `stellar-xdr`, `stellar-strkey`, `ureq`, `serde_json` |
 | `bellcheck-cli` | Argument parsing, stellar-cli detection, wiring, exit codes | `bellcheck-core`, `bellcheck-report`, `bellcheck-chain`, `clap`, `semver`, `time` |
 
 Fixture contracts live in their own workspace under `fixtures/` inside this repository so their soroban-sdk version cannot conflict with the tool's dependencies. `Cargo.toml` at the root excludes `fixtures`.
@@ -87,7 +88,7 @@ pub trait ProjectRule {
 
 Rule metadata is data, not code, so reports and docs can be generated from it. The registry is two functions in `rules/mod.rs`: `file_rules()` and `project_rules()`. A new rule is added there in the same commit that adds its file.
 
-`SpecRule` (deployed contract spec) is deferred with chain mode.
+BELL002C lives in `bellcheck-core` and is called by `bellcheck-chain`. It is not in `file_rules()` because it runs on a contract spec, not on source.
 
 ## 6. Data models
 
@@ -187,8 +188,8 @@ Why: Protocol 30. A function declared with plain `Address` rejects a `W` address
 
 Severity: warn. Confidence: low. Applies to: each function body in a `.rs` file.
 
-1. Track parameter names typed `MuxedAddress` (aliases resolved) and locals bound from them, including through `clone()`. Skip test files and `#[cfg(test)]` impl blocks.
-2. Flag each `.id()` call whose receiver is a tracked name, except when the call is used directly as a struct field value (the event pattern `to_muxed_id: to.id()`).
+1. Track parameter names typed `MuxedAddress` (aliases resolved) and locals bound from them, including through `clone()`. Skip test files, `#[cfg(test)]` functions and `#[cfg(test)]` impl blocks.
+2. Flag each `.id()` call whose receiver is a tracked name, except when the call is used directly as a struct field value (the event pattern `to_muxed_id: to.id()`). An `.id()` nested in a call inside a struct field is still flagged.
 
 The message starts with "Review prompt" and says to use `address()` for balance or auth and keep `id()` for events. Known limit: it cannot tell a correct event use from an account assumption, so every `id()` read is reported for a human check.
 
@@ -207,7 +208,7 @@ Known blind spot: helper functions called by `__check_auth` are not followed.
 
 Severity: warn. Confidence: medium. Applies to: a contract spec from `bellcheck chain <contract-id>` (RPC), `bellcheck chain --wasm <FILE>` (offline), or either with `--source <PATH>` for file and line.
 
-The chain crate turns each `ScSpecEntry::FunctionV0` into a `SpecFunction` (name and inputs, each marked as plain `Address`, `MuxedAddress` or other). The core rule in `rules/bell002c_chain_plain_address_destination.rs` uses the same function-name, destination-name and `MuxedAddress` suppression rules as BELL002. Findings have no file location.
+The chain crate turns each `ScSpecEntry::FunctionV0` into a `SpecFunction` (name and inputs, each marked as plain `Address`, `MuxedAddress` or other). The core rule in `rules/bell002c_chain_plain_address_destination.rs` uses the same function-name, destination-name and `MuxedAddress` suppression rules as BELL002. Without `--source`, findings have no file location. With `--source`, the rule matches the function and parameter names in the local source and adds the parameter's file and line.
 
 ### BELL005 sdk-cli-mismatch
 
@@ -228,21 +229,15 @@ Severity: error. Confidence: high. Applies to: whole project.
 5. If `project.stellar_cli_version` is `Some(cli)` and `cli < minimum`, emit an error naming both versions and the wasm build error `error: soroban-sdk requires stellar-cli v30.0.0+ to build a contract`. If it is `None`, emit no finding; the scan engine adds a note "stellar-cli version not checked".
 6. The CLI layer gets the stellar-cli version from `--stellar-cli <ver>` or from running `stellar version` and parsing the first version number. Rules never run processes.
 
-### Deferred rules
-
-- **BELL004 custom-account-missing-external-ref** (warn, medium, CAP-85): a custom account's `__check_auth` that matches the create-contract context but has no arm for the external executable type. Variant name to verify: `CONTRACT_EXECUTABLE_EXTERNAL_REF`. Narrow: only custom accounts that parse the auth context and authorize creation of an external-reference contract.
-- **BELL003 muxed-id-assumes-account** (warn, low): code that reads `MuxedAddress::id()` and treats the base as an account. The SDK v30 notes say: use `MuxedAddress::address()` for the address that holds a balance or authorizes.
-- **BELL002C chain-plain-address-destination** (warn, medium): BELL002 run on a deployed contract's spec.
-
 ## 8. Chain mode
 
-`bellcheck chain <contract-id> [--rpc-url URL]` with the same `--format`, `--output` and `--fail-on` options as `scan`.
+`bellcheck chain [<contract-id> | --wasm FILE] [--source PATH] [--rpc-url URL]` with the same `--format`, `--output` and `--fail-on` options as `scan`. A contract ID and `--wasm` cannot be given together.
 
 1. Call Stellar RPC `getLedgerEntries` with the persistent contract-data key `LedgerKeyContractInstance`. The returned entry `xdr` field is base64 `LedgerEntryData`.
 2. Read the executable. For `ContractExecutable::Wasm(hash)`, fetch the code entry with `LedgerKey::ContractCode`. For `ExternalRef(reference)`, read the owner contract's persistent contract-data entry keyed by `ScVal::ExecutableTag(tag)`; its `ScVal::Bytes` value is the 32-byte Wasm hash. Then fetch the code entry. For `StellarAsset`, stop with an error message.
 3. Find the `contractspecv0` custom section in the Wasm bytes with a small section reader, then decode the `ScSpecEntry` stream with `stellar-xdr`.
 4. Convert each `FunctionV0` to a `SpecFunction` and run `check_spec` (BELL002C). With `--wasm`, steps 1 and 2 are skipped and the file is read directly. With `--source`, `Project::load` reads the local source and each finding gets the function parameter's file and line when the names match.
-5. The report target kind is `contract` (or `wasm` for a local file without a contract ID), `files_scanned` is 0, and notes show the executable kind, the Wasm hash and the number of functions read.
+5. The report target kind is `contract` (or `wasm` for a local file), `files_scanned` is 0, and notes show the executable kind and the number of functions read. A remote check also shows the Wasm hash.
 6. The default RPC URL is the public testnet endpoint. `--rpc-url` changes it. No keys are needed for reads.
 
 ## 9. Reports
@@ -256,10 +251,11 @@ Exit codes: 0 no findings at or above `--fail-on`, 1 findings at or above `--fai
 
 ## 10. Fixtures and evidence (one repository)
 
-Each on-chain rule has a pair under `fixtures/contracts/`: `<rule>_broken` and `<rule>_fixed`. The broken one has the exact pattern. The fixed one is the recommended repair.
+Each on-chain rule has a pair under `fixtures/contracts/`: `<rule>_broken` and `<rule>_fixed`. The broken one has the exact pattern. The fixed one is the recommended repair. `external_ref_owner` is a helper fixture for the CAP-85 external reference case.
 
 - BELL001: `bell001_broken` stores by the `MuxedAddress` itself. `bell001_fixed` stores by `to.address()` and publishes `to.id()` in an event.
 - BELL002: `bell002_broken` takes `to: Address`. `bell002_fixed` takes `to: MuxedAddress`. Both fixtures are also used to prove BELL002C with `bellcheck chain`.
+- BELL002C: `external_ref_owner` stores a Wasm hash in an executable reference entry and deploys a child contract from it. `bellcheck chain` resolves that CAP-85 external reference and checks the child's spec (EV-003).
 - BELL004 has no on-chain fixture. It is proven by unit tests. It returned 0 findings on the three public review repos (all on SDK 30).
 - BELL005 has no on-chain fixture. It is proven by lockfile samples in `crates/bellcheck-core/testdata/bell005/` and by the documented CLI build error.
 
@@ -275,9 +271,9 @@ Process for `scripts/deploy-fixtures.sh` on testnet:
 
 `bellcheck-fixtures` mirrors `fixtures/`, `scripts/deploy-fixtures.sh` and `docs/EVIDENCE.md` for readers who want the proof without the tool. This repository is the source of truth.
 
-## 11. Ecosystem scan (deferred)
+## 11. Public repository review
 
-Kept out of the POC. When done, scan named, well-known public Soroban repositories only, and publish named counts. Never scan or name other hackathon entries.
+Run on 27 December 2026 on three named public repositories (`soroban-examples`, `stellar-contracts`, `blend-contracts`) at fixed commits. The counts and reviewed findings are in `docs/LIMITS.md`. Never scan or name other hackathon entries.
 
 ## 12. Testing strategy
 
@@ -290,7 +286,7 @@ Kept out of the POC. When done, scan named, well-known public Soroban repositori
 ## 13. Security and privacy
 
 - Read-only: the tool never signs transactions, never needs a secret key, and never builds or runs the code it scans.
-- Network calls happen only in `scripts/deploy-fixtures.sh` (testnet deploy) and later in chain mode.
+- Network calls happen in `scripts/deploy-fixtures.sh` (testnet deploy) and in `chain` mode (read-only RPC `getLedgerEntries`).
 - Deploy scripts use a throwaway testnet identity from the stellar CLI keystore. No keys in the repository.
 - Scan inputs are untrusted source. The tool parses but never executes them.
 
@@ -299,9 +295,9 @@ Kept out of the POC. When done, scan named, well-known public Soroban repositori
 | Decision | Alternatives rejected | Reason |
 |---|---|---|
 | Rust with `syn` | Regex, tree-sitter, TypeScript | Real AST and spans, same language as the target. Regex gives too many false positives. |
-| Blocking, no network in the POC | `tokio`/`reqwest`, RPC calls | Less code and faster builds. Chain mode comes after the POC. |
+| Blocking HTTP, no async runtime | `tokio`/`reqwest` | Chain mode uses blocking `ureq` for read-only RPC calls. Less code and faster builds. |
 | Fixtures and evidence inside `bellcheck` | A required second repo or a submodule | A judge clones one repo and runs `make demo`. Submodules break offline clones. `bellcheck-fixtures` is a mirror. |
-| POC rules: BELL001, BELL002, BELL005 | Including BELL004 and chain mode | BELL004 is rare (CAP-85 custom accounts only) and chain mode adds heavy dependencies. Both come after the POC. |
+| Core POC rules: BELL001, BELL002, BELL005 | Including BELL003, BELL004 and chain mode | The add-ons were built after the core rules and demo were in place. BELL003 and BELL002C are review prompts with clear limits. |
 | Confidence levels on every finding | A single severity | Honest handling of heuristic rules. |
 | Evidence from real testnet transactions | Claims in the README only | Makes the rules checkable and satisfies the on-chain proof requirement. |
 | Separate fixtures workspace | One workspace | Different soroban-sdk versions must not collide. |

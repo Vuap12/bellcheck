@@ -26,16 +26,16 @@ Project: Bellcheck, a Rust CLI that finds Protocol 28 and 30 migration pitfalls 
 
 - Never invent a contract ID, transaction hash, test result, benchmark or screenshot. If you did not see it, say so.
 - Never claim "first", "only" or "no one else" in public text. Our searches were limited.
-- Every rule needs a source link and a testnet fixture (or documented build error for BELL005) before it is called done.
+- Every rule needs a source link and either a testnet fixture, unit tests, or a documented build error (BELL005) before it is called done.
 - If official docs and these files disagree, stop and ask.
 - Mark guesses as guesses in code comments and docs.
 - The README status must match what works today. If a feature is stubbed, say so.
 
 ## Scope guard (POC)
 
-Build only: BELL001, BELL002, BELL005; text, JSON and SARIF reports; fixtures and evidence in this repository; one-repo offline demo.
+Built: BELL001, BELL002, BELL003, BELL004, BELL005 and BELL002C (chain); text, JSON and SARIF reports; fixtures and evidence in this repository; one-repo offline demo; the published GitHub Action; the public repository review.
 
-Do not build in the POC: chain mode, BELL003, BELL004, HTML report, GitHub Action logic, config file, ecosystem scan, payments, AI features, auto-fix. If a task seems to need one, ask first.
+Do not build: HTML report, config file, payments, AI features, auto-fix. If a task seems to need one, ask first.
 
 ## Working method
 
@@ -67,7 +67,7 @@ Do not build in the POC: chain mode, BELL003, BELL004, HTML report, GitHub Actio
 
 ## Fixtures and evidence
 
-- Fixtures live in `fixtures/` inside this repository (separate workspace). BELL001 and BELL002 each have a broken and fixed pair.
+- Fixtures live in `fixtures/` inside this repository (separate workspace). BELL001 and BELL002 each have a broken and fixed pair. `external_ref_owner` proves BELL002C over a CAP-85 external reference.
 - Use a throwaway testnet identity. Never commit keys, seeds or `.env` files.
 - Paste only real command output into `docs/EVIDENCE.md`, with the date and explorer link.
 - `bellcheck-fixtures` mirrors the fixtures, the deploy script and `docs/EVIDENCE.md`. Update it after `bellcheck` changes.
@@ -94,6 +94,6 @@ Do not build in the POC: chain mode, BELL003, BELL004, HTML report, GitHub Actio
 
 - `make check` passes on a clean clone.
 - `make demo` runs offline from one clone and shows broken fixtures flagged and fixed ones clean.
-- `docs/EVIDENCE.md` has real testnet entries for BELL001 and BELL002.
+- `docs/EVIDENCE.md` has real testnet entries for BELL001, BELL002 and the BELL002C external reference check (EV-003).
 - README covers install, usage, status, limits, related work and provenance.
 - Submission text matches what the tool actually does.

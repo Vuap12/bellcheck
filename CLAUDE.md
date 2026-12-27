@@ -5,7 +5,7 @@ Read `AGENTS.md` first. It is the source of truth for how to work here. This fil
 ## Orientation
 
 - Product: Bellcheck, a Rust CLI for Protocol 28 and 30 Soroban migration checks.
-- POC scope: `bellcheck scan` with BELL001, BELL002 and BELL005; text, JSON and SARIF output; fixtures and evidence in this repository. Chain mode and the other rules come after the POC.
+- Scope: `bellcheck scan` with BELL001 to BELL005, `bellcheck chain` with BELL002C (including `--wasm` and `--source`), text, JSON and SARIF output, fixtures and evidence in this repository, and the published GitHub Action.
 - Start every session by reading `ARCHITECTURE_ESSENTIALS.md`. Open `ARCHITECTURE.md` only for the section you need.
 - Check `project_structure.md` before creating files.
 
@@ -16,7 +16,7 @@ make build        cargo build --workspace
 make test         cargo test --workspace
 make lint         cargo fmt --check && cargo clippy --all-targets -- -D warnings
 make check        lint and test
-make demo         offline: scan fixtures for BELL001, BELL002 and BELL005, then print recorded evidence
+make demo         offline: run the demo checks (BELL001, BELL002, BELL005), then print recorded evidence
 make demo-live    redeploy fixtures to testnet (needs stellar CLI 30.0.1 and a funded testnet identity)
 ```
 
