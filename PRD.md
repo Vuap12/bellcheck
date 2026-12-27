@@ -38,13 +38,13 @@ Not for: end users, merchants, or anyone who wants a general security audit.
 A Rust command line tool with one command and a small rule set.
 
 1. `bellcheck scan <path>`: reads a Soroban crate or workspace and reports findings. Static analysis with `syn` plus `Cargo.lock` parsing. No network, no build of scanned code.
-2. Rules: BELL001, BELL002, BELL004, BELL005 (table below). Add-on: BELL002C on a deployed contract spec through `bellcheck chain <contract-id>` (read-only `getLedgerEntries` calls to Stellar RPC).
+2. Rules: BELL001, BELL002, BELL003, BELL004, BELL005 (table below). Add-on: BELL002C on a deployed contract spec through `bellcheck chain <contract-id>` (read-only `getLedgerEntries` calls to Stellar RPC), or on a local Wasm file with `--wasm <FILE>` (no network), with optional `--source <PATH>` for source lines.
 3. Reports: text for humans, JSON for tools, SARIF 2.1.0 for GitHub code scanning.
 4. Fixture contracts in `fixtures/` inside this repository: one broken and one fixed contract for BELL001 and for BELL002, deployed to Stellar testnet. The failing and passing transactions are the proof that each rule describes real behavior.
 5. `make demo`: offline, from this one repository. Shows each broken fixture flagged, each fixed fixture clean, and prints the recorded evidence.
 6. `make demo-live`: redeploys the fixtures to testnet (needs stellar-cli and a funded testnet identity).
 7. CI: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`.
-8. Add-on after the first POC cut: BELL004, chain mode with BELL002C, and a published GitHub Action (`bellcheck-action`) that uploads SARIF.
+8. Add-on after the first POC cut: BELL003, BELL004, chain mode with BELL002C (including external executable references, offline Wasm files and source lines), and a published GitHub Action (`bellcheck-action`) that uploads SARIF.
 
 ### Rule set (POC)
 
@@ -52,18 +52,18 @@ A Rust command line tool with one command and a small rule set.
 |---|---|---|---|---|---|
 | BELL001 | muxed-storage-key | per-file | error | high | A `MuxedAddress` value (or a tuple or struct built from one) used as a storage key. The host traps. |
 | BELL002 | plain-address-destination | per-file | warn | medium | A transfer-like public contract function whose destination parameter is a plain `Address`. The host rejects `W` and `M` addresses. A review prompt, not a bug. |
+| BELL003 | muxed-id-assumes-account | per-file | warn | low | A read of `MuxedAddress::id()` on a muxed value. In v30 the base address may be a contract, not an account. A review prompt. |
 | BELL004 | custom-account-external-ref | per-file | warn | medium | A custom account `__check_auth` that handles contract creation but has no `ContractExecutable::ExternalRef` arm (CAP-85). |
 | BELL005 | sdk-cli-mismatch | whole project | error | high | More than one soroban-sdk major version in `Cargo.lock`, or a detected or given stellar-cli that is older than the soroban-sdk needs. |
 | BELL002C | chain-plain-address-destination | deployed spec | warn | medium | BELL002 run on the function spec of a deployed Wasm contract over Stellar RPC (`bellcheck chain`). |
 
 ### Deferred (after the POC, in this order)
 
-- BELL003 muxed-id-assumes-account (`MuxedAddress::id()` treated as an account). Low confidence; not built because a static name-based check would be guesswork.
 - HTML single-file report.
 - `bellcheck.toml` config, rule documentation generation, demo video.
-- Chain mode for external executable references and Stellar Asset contracts (BELL002C currently reads Wasm contracts only).
+- Chain mode for Stellar Asset Contracts (they have no Wasm spec; the command stops with a clear error today).
 
-Done during the POC: BELL004, chain mode with BELL002C, the published GitHub Action (`bellcheck-action`) with SARIF upload, and a scan of three public Soroban repositories, published as named counts in `docs/LIMITS.md`. No other hackathon entries were scanned.
+Done during the POC: BELL003, BELL004, chain mode with BELL002C (external executable references, `--wasm` offline mode, `--source` line mapping), the published GitHub Action (`bellcheck-action`) with SARIF upload, and a scan of three public Soroban repositories, published as named counts in `docs/LIMITS.md`. No other hackathon entries were scanned.
 
 ### Out of scope (always)
 
@@ -158,7 +158,7 @@ Resolved on Stellar testnet on 27 December 2026. Details and hashes are in `docs
 3. `W` testnet address with Stellar CLI 30.0.1: the CLI has no command that prints a `W` address. `scripts/deploy-fixtures.sh` builds it from a `C` contract address plus a u64 id (SEP-23: version byte `0xb0`, 32-byte contract id, 8-byte big-endian id, 2-byte little-endian CRC16-XModem, base32 upper-case, no padding). The CLI accepts the upper-case `W...` string as an address. A lower-case `w...` string is read as a key alias and fails with `address alias 'w...' not found`. The CLI prints the transaction hash on success (64 hex characters), and none when simulation fails.
 4. Resolved: pinned `syn` 3.0, `clap` 4.6, `serde` 1.0.230, `serde_json` 1.0.157, `cargo-lock` 11.1, `semver` 1.0.28, `thiserror` 2.0.24, `time` 0.3, with rustc 1.101.0 in `rust-toolchain.toml`.
 
-Resolved for the add-on rules on 27 December 2026: the external executable variant is `ContractExecutable::ExternalRef`, passed in `Context::CreateContractHostFn` and `Context::CreateContractWithCtorHostFn` (BELL004 reads these names). The RPC call that reads a contract spec is `getLedgerEntries` for the instance entry, then the code entry (`LedgerKey::ContractCode`), then the `contractspecv0` custom section (BELL002C). It was run against the two BELL002 fixtures on testnet: 1 warning on `bell002_broken`, 0 on `bell002_fixed` (see `docs/EVIDENCE.md`).
+Resolved for the add-on rules on 27 December 2026: the external executable variant is `ContractExecutable::ExternalRef`, passed in `Context::CreateContractHostFn` and `Context::CreateContractWithCtorHostFn` (BELL004 reads these names). The RPC call that reads a contract spec is `getLedgerEntries` for the instance entry, then the code entry (`LedgerKey::ContractCode`), then the `contractspecv0` custom section (BELL002C). It was run against the two BELL002 fixtures on testnet: 1 warning on `bell002_broken`, 0 on `bell002_fixed` (see `docs/EVIDENCE.md`). BELL003 is a low-confidence review prompt on `.id()` reads, based on the SDK v30 migration note; all 3 findings on the public review repos were benign. Chain mode also resolves `ContractExecutable::ExternalRef` through the owner contract's persistent `ExecutableTag` entry and accepts `--wasm <FILE>` and `--source <PATH>`.
 
 ## 12. Sources
 

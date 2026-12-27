@@ -183,6 +183,15 @@ The message must say this is a compatibility finding, not a bug: "`<fn>` takes `
 
 Why: Protocol 30. A function declared with plain `Address` rejects a `W` address. `MuxedAddress` accepts both.
 
+### BELL003 muxed-id-assumes-account
+
+Severity: warn. Confidence: low. Applies to: each function body in a `.rs` file.
+
+1. Track parameter names typed `MuxedAddress` (aliases resolved) and locals bound from them, including through `clone()`. Skip test files and `#[cfg(test)]` impl blocks.
+2. Flag each `.id()` call whose receiver is a tracked name, except when the call is used directly as a struct field value (the event pattern `to_muxed_id: to.id()`).
+
+The message starts with "Review prompt" and says to use `address()` for balance or auth and keep `id()` for events. Known limit: it cannot tell a correct event use from an account assumption, so every `id()` read is reported for a human check.
+
 ### BELL004 custom-account-external-ref
 
 Severity: warn. Confidence: medium. Applies to: each function body in a `.rs` file.
@@ -196,7 +205,7 @@ Known blind spot: helper functions called by `__check_auth` are not followed.
 
 ### BELL002C chain-plain-address-destination
 
-Severity: warn. Confidence: medium. Applies to: a deployed contract spec, read by `bellcheck chain <contract-id>`.
+Severity: warn. Confidence: medium. Applies to: a contract spec from `bellcheck chain <contract-id>` (RPC), `bellcheck chain --wasm <FILE>` (offline), or either with `--source <PATH>` for file and line.
 
 The chain crate turns each `ScSpecEntry::FunctionV0` into a `SpecFunction` (name and inputs, each marked as plain `Address`, `MuxedAddress` or other). The core rule in `rules/bell002c_chain_plain_address_destination.rs` uses the same function-name, destination-name and `MuxedAddress` suppression rules as BELL002. Findings have no file location.
 
@@ -230,10 +239,10 @@ Severity: error. Confidence: high. Applies to: whole project.
 `bellcheck chain <contract-id> [--rpc-url URL]` with the same `--format`, `--output` and `--fail-on` options as `scan`.
 
 1. Call Stellar RPC `getLedgerEntries` with the persistent contract-data key `LedgerKeyContractInstance`. The returned entry `xdr` field is base64 `LedgerEntryData`.
-2. Read the executable. For `ContractExecutable::Wasm(hash)`, fetch the code entry with `LedgerKey::ContractCode` and take the Wasm bytes. For `StellarAsset` or `ExternalRef`, stop with an error message.
+2. Read the executable. For `ContractExecutable::Wasm(hash)`, fetch the code entry with `LedgerKey::ContractCode`. For `ExternalRef(reference)`, read the owner contract's persistent contract-data entry keyed by `ScVal::ExecutableTag(tag)`; its `ScVal::Bytes` value is the 32-byte Wasm hash. Then fetch the code entry. For `StellarAsset`, stop with an error message.
 3. Find the `contractspecv0` custom section in the Wasm bytes with a small section reader, then decode the `ScSpecEntry` stream with `stellar-xdr`.
-4. Convert each `FunctionV0` to a `SpecFunction` and run `check_spec` (BELL002C).
-5. The report target kind is `contract`, `files_scanned` is 0, and notes show the Wasm hash and the number of functions read.
+4. Convert each `FunctionV0` to a `SpecFunction` and run `check_spec` (BELL002C). With `--wasm`, steps 1 and 2 are skipped and the file is read directly. With `--source`, `Project::load` reads the local source and each finding gets the function parameter's file and line when the names match.
+5. The report target kind is `contract` (or `wasm` for a local file without a contract ID), `files_scanned` is 0, and notes show the executable kind, the Wasm hash and the number of functions read.
 6. The default RPC URL is the public testnet endpoint. `--rpc-url` changes it. No keys are needed for reads.
 
 ## 9. Reports

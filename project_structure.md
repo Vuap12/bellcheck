@@ -28,7 +28,9 @@ bellcheck/
 ├── Makefile                     build, test, lint, check, demo, demo-live
 ├── .gitignore
 ├── .github/
-│   └── workflows/ci.yml         fmt, clippy -D warnings, test
+│   └── workflows/
+│       ├── ci.yml               fmt, clippy -D warnings, test
+│       └── action-on-fixtures.yml  runs bellcheck-action@v1 on fixtures/
 ├── crates/
 │   ├── bellcheck-core/
 │   │   ├── Cargo.toml
@@ -46,7 +48,13 @@ bellcheck/
 │   │           ├── mod.rs       Rule traits and registry
 │   │           ├── bell001_muxed_storage_key.rs
 │   │           ├── bell002_plain_address_destination.rs
+│   │           ├── bell002c_chain_plain_address_destination.rs
+│   │           ├── bell003_muxed_id_assumes_account.rs
+│   │           ├── bell004_custom_account_external_ref.rs
 │   │           └── bell005_sdk_cli_mismatch.rs
+│   ├── bellcheck-chain/          RPC and local Wasm spec reading (BELL002C)
+│   │   ├── Cargo.toml
+│   │   └── src/lib.rs
 │   ├── bellcheck-report/
 │   │   ├── Cargo.toml
 │   │   ├── src/

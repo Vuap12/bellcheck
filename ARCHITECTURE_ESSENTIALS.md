@@ -28,10 +28,11 @@ Quick reference for agents. Full detail is in `ARCHITECTURE.md`. If this file an
 
 - BELL001 muxed-storage-key: `MuxedAddress` used as storage key (error, high).
 - BELL002 plain-address-destination: transfer-like function takes its destination as a plain `Address` (warn, medium). Review prompt, not a bug. Reads trait impls; strong and weak destination name tiers; skips test code.
+- BELL003 muxed-id-assumes-account: `.id()` read on a `MuxedAddress` (warn, low, CAP-84). Review prompt; skips test code.
 - BELL004 custom-account-external-ref: `__check_auth` handles contract creation but has no `ContractExecutable::ExternalRef` arm (warn, medium, CAP-85).
 - BELL005 sdk-cli-mismatch: two soroban-sdk majors in `Cargo.lock`, or a stellar-cli older than the SDK needs (error, high). Per-crate lockfile fallback when there is no nearest lockfile.
-- BELL002C chain-plain-address-destination: BELL002 on a deployed Wasm contract spec (`bellcheck chain`) (warn, medium).
-- Deferred: BELL003 (low confidence).
+- BELL002C chain-plain-address-destination: BELL002 on a deployed or local Wasm contract spec (`bellcheck chain [<id> | --wasm FILE] [--source PATH]`) (warn, medium). Resolves external executable references; stops on Stellar Asset Contracts.
+- Not built: HTML report, config file.
 
 ## Version facts (checked 26 December 2026)
 
@@ -59,6 +60,6 @@ Quick reference for agents. Full detail is in `ARCHITECTURE.md`. If this file an
 
 ## Scope guard
 
-- In: BELL001, BELL002, BELL004, BELL005, BELL002C (chain); text, JSON, SARIF; fixtures and evidence in this repository; one-repo offline demo; published GitHub Action.
-- Not in: BELL003, HTML report, config file, ecosystem scan, AI, auto-fix.
+- In: BELL001, BELL002, BELL003, BELL004, BELL005, BELL002C (chain); text, JSON, SARIF; fixtures and evidence in this repository; one-repo offline demo; published GitHub Action.
+- Not in: HTML report, config file, ecosystem scan, AI, auto-fix.
 - Do not import code from older projects (Tollcraft, Airlock, Gauge). Hackathon provenance rule.
