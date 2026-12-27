@@ -5,28 +5,33 @@ Quick reference for agents. Full detail is in `ARCHITECTURE.md`. If this file an
 ## What it is
 
 - Rust CLI that checks Soroban code for Protocol 28 and 30 migration pitfalls: CAP-84 muxed contract addresses, CAP-85 external executables, and the SDK and CLI version rules.
-- POC mode: `scan <path>` (static, offline). Chain mode is deferred.
+- Modes: `scan <path>` (static, offline) and `chain <contract-id>` (read-only Stellar RPC spec check, BELL002C).
 
 ## Stack (POC)
 
 - Rust stable, edition 2021. `syn` for parsing. `clap` for the CLI. `serde` and `serde_json` for data and JSON. `cargo-lock` for `Cargo.lock`. `semver` for versions. `thiserror` for errors.
+- Chain mode only: `ureq` (rustls), `stellar-xdr` (base64), `stellar-strkey`, `base64`.
 - Dev: `insta` snapshots, `assert_cmd` and `predicates` for CLI tests, `tempfile` for BELL005 test projects.
-- No async runtime. No network. No database. No server. No AI.
+- No async runtime. No database. No server. No AI. `scan` makes no network calls; `chain` makes read-only RPC calls.
 
 ## Workspace
 
 - `bellcheck-core`: model, rule traits, project loading, rules.
 - `bellcheck-report`: text, JSON, SARIF.
+- `bellcheck-chain`: RPC spec reading and BELL002C.
 - `bellcheck-cli`: wiring, CLI, exit codes.
 - `fixtures/`: separate Cargo workspace on soroban-sdk 30, inside this repository.
-- Deferred: `bellcheck-chain` (RPC spec check), HTML report, GitHub Action.
+- Published separately: `bellcheck-action` (GitHub Action with SARIF upload).
+- Deferred: BELL003, HTML report.
 
 ## Rules (POC)
 
 - BELL001 muxed-storage-key: `MuxedAddress` used as storage key (error, high).
-- BELL002 plain-address-destination: transfer-like function takes its destination as a plain `Address` (warn, medium). Compatibility warning, not a bug.
-- BELL005 sdk-cli-mismatch: two soroban-sdk majors in `Cargo.lock`, or a stellar-cli older than the SDK needs (error, high).
-- Deferred: BELL003, BELL004, BELL002C (chain).
+- BELL002 plain-address-destination: transfer-like function takes its destination as a plain `Address` (warn, medium). Review prompt, not a bug. Reads trait impls; strong and weak destination name tiers; skips test code.
+- BELL004 custom-account-external-ref: `__check_auth` handles contract creation but has no `ContractExecutable::ExternalRef` arm (warn, medium, CAP-85).
+- BELL005 sdk-cli-mismatch: two soroban-sdk majors in `Cargo.lock`, or a stellar-cli older than the SDK needs (error, high). Per-crate lockfile fallback when there is no nearest lockfile.
+- BELL002C chain-plain-address-destination: BELL002 on a deployed Wasm contract spec (`bellcheck chain`) (warn, medium).
+- Deferred: BELL003 (low confidence).
 
 ## Version facts (checked 26 December 2026)
 
@@ -54,6 +59,6 @@ Quick reference for agents. Full detail is in `ARCHITECTURE.md`. If this file an
 
 ## Scope guard
 
-- POC: BELL001, BELL002, BELL005; text, JSON, SARIF; fixtures and evidence in this repository; one-repo offline demo.
-- Not in the POC: chain mode, BELL003, BELL004, HTML report, GitHub Action, config file, ecosystem scan, AI, auto-fix.
+- In: BELL001, BELL002, BELL004, BELL005, BELL002C (chain); text, JSON, SARIF; fixtures and evidence in this repository; one-repo offline demo; published GitHub Action.
+- Not in: BELL003, HTML report, config file, ecosystem scan, AI, auto-fix.
 - Do not import code from older projects (Tollcraft, Airlock, Gauge). Hackathon provenance rule.
