@@ -78,7 +78,8 @@ bellcheck/
 │       ├── bell001_broken/
 │       ├── bell001_fixed/
 │       ├── bell002_broken/
-│       └── bell002_fixed/
+│       ├── bell002_fixed/
+│       └── external_ref_owner/   CAP-85 external executable reference owner
 ├── scripts/
 │   ├── demo.sh                  Offline one-repo demo
 │   └── deploy-fixtures.sh       Deploy to testnet, print IDs and hashes
