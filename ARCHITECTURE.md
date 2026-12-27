@@ -37,7 +37,8 @@ No async runtime, no database, no web server, no network, no AI service.
                 |                                                   |
                 |  Project::load                                    |
                 |    walk *.rs -> syn::parse_file -> SourceFile     |
-                |    find nearest Cargo.lock -> LockInfo            |
+                |    nearest Cargo.lock, or each crate Cargo.lock  |
+                |    when there is no root lockfile -> LockInfo    |
                 |    stellar-cli version (CLI flag or PATH detect)  |
                 |            |                                      |
                 |            v                                      |
@@ -134,7 +135,8 @@ ScanReport {
 Project {
   root: PathBuf,
   files: Vec<SourceFile { path, relative_path, text, ast }>,
-  lock: Option<LockInfo { path, soroban_sdk_versions: Vec<semver::Version> }>,
+  locks: Vec<LockInfo { path, soroban_sdk_versions: Vec<semver::Version> }>,
+  per_crate_locks: bool,        // true when locks came from the per-crate fallback
   stellar_cli_version: Option<semver::Version>, // given by --stellar-cli or detected by the CLI
   skipped_files: Vec<String>,   // .rs files that failed to parse
 }
@@ -146,7 +148,7 @@ Timestamps are strings in the report. `scan()` takes `started_at` from the calle
 
 Shared helpers in `bellcheck-core::syn_util`. They are written as the rules need them, not before:
 
-- `contract_impls(file)`: finds `impl` blocks marked `#[contractimpl]` and their public functions.
+- `contract_impls(file)`: finds `impl` blocks marked `#[contractimpl]`. `contract_functions(impl)` returns their public functions, including trait-impl methods (which have no `pub`).
 - `type_last_segment(ty)`: returns the last path segment of a type, with simple `use` aliases resolved in one pass over the file.
 - `expr_mentions_local(expr, tracked)`: lightweight, intra-function tracking: does this expression use a variable bound to a tracked value?
 
@@ -165,10 +167,10 @@ Known blind spots to record in `docs/LIMITS.md`: values passed through helper fu
 
 ### BELL002 plain-address-destination
 
-Severity: warn. Confidence: medium. Applies to: each `#[contractimpl]` block.
+Severity: warn. Confidence: medium. Applies to: each `#[contractimpl]` block, inherent or trait impl.
 
-1. Find `pub fn` items inside `#[contractimpl]` impl blocks.
-2. Flag when the function name is in the transfer-like list (default: `transfer`, `deposit`, `pay`, `mint`, `send`, `withdraw`, `credit`, `fund`) and a typed parameter has a destination name (default: `to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) and the type's last segment is plain `Address`.
+1. Find public functions inside `#[contractimpl]` impl blocks. Trait-impl methods count as public even without `pub`. Test files and `#[cfg(test)]` impl blocks are skipped.
+2. Flag when the function name is in the transfer-like list (default: `transfer`, `deposit`, `pay`, `mint`, `send`, `withdraw`, `credit`, `fund`) and a typed parameter is plain `Address` with a destination name. Strong names (`to`, `dest`, `destination`, `recipient`, `receiver`, `beneficiary`) are always checked. Weaker names (`from`, `user`, `account`) are checked only when the function has no strong destination name and takes no `MuxedAddress` parameter.
 3. Report at the parameter span.
 
 The message must say this is a compatibility finding, not a bug: "`<fn>` takes `<param>` as a plain `Address`. The host rejects `W` (muxed contract) and `M` (muxed account) addresses. If customers should be able to deposit to a muxed address, take `MuxedAddress` and use `.address()` for the base address and `.id()` for events." The fix hint says no change is needed if the contract never wants muxed addresses.
@@ -179,8 +181,8 @@ Why: Protocol 30. A function declared with plain `Address` rejects a `W` address
 
 Severity: error. Confidence: high. Applies to: whole project.
 
-1. Read the nearest `Cargo.lock` (in the scanned root or the closest parent that has one). Collect every `soroban-sdk` package version with `cargo-lock`.
-2. If there is no `Cargo.lock`, or no `soroban-sdk` package, emit no finding. The scan engine adds a note.
+1. Read the nearest `Cargo.lock` (in the scanned root or the closest parent that has one). If there is none and the scanned path is a directory, read every `Cargo.lock` under it instead (skipping `target`, `node_modules`, `out` and hidden directories) and report each lockfile by its path. Collect every `soroban-sdk` package version with `cargo-lock`.
+2. If there is no `Cargo.lock`, or no `soroban-sdk` package, emit no finding. The scan engine adds a note (a fallback note when per-crate lockfiles were used, or a "no Cargo.lock" note when none exist).
 3. Check A, lockfile conflict: more than one major version (for example 22.x and 30.0.0) is an error. Location: `Cargo.lock`, line 1. Fix: align all direct and transitive dependencies on one major and regenerate the lockfile.
 4. Check B, CLI too old: pick the highest soroban-sdk major in the lockfile and look up the minimum stellar-cli:
 

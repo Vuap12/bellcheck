@@ -149,9 +149,11 @@ Each step is one or more commits in `bellcheck`:
 
 ## 11. Open questions to resolve by experiment
 
-1. What error does the host return when a `MuxedAddress` is used as a storage key on testnet?
-2. What error does the host return when a plain `Address` parameter receives a `W` address?
-3. What is the exact command or key option that produces a `W` testnet address with Stellar CLI 30.0.1?
+Resolved on Stellar testnet on 27 December 2026. Details and hashes are in `docs/EVIDENCE.md`.
+
+1. Error when a `MuxedAddress` is used as a storage key on testnet: `error: transaction simulation failed: HostError: Error(Storage, InvalidInput)`. The call stops at simulation, so no transaction is submitted (EV-001, `bell001_broken`). The fixed contract stores under `to.address()` and succeeds (EV-001, `bell001_fixed`).
+2. Error when a plain `Address` parameter receives a `W` address: `error: transaction simulation failed: HostError: Error(WasmVm, InvalidAction)`. The same call with the contract that takes `MuxedAddress` succeeds. A control call with a plain `G` address on the broken contract succeeds (EV-002).
+3. `W` testnet address with Stellar CLI 30.0.1: the CLI has no command that prints a `W` address. `scripts/deploy-fixtures.sh` builds it from a `C` contract address plus a u64 id (SEP-23: version byte `0xb0`, 32-byte contract id, 8-byte big-endian id, 2-byte little-endian CRC16-XModem, base32 upper-case, no padding). The CLI accepts the upper-case `W...` string as an address. A lower-case `w...` string is read as a key alias and fails with `address alias 'w...' not found`. The CLI prints the transaction hash on success (64 hex characters), and none when simulation fails.
 4. Resolved: pinned `syn` 3.0, `clap` 4.6, `serde` 1.0.230, `serde_json` 1.0.157, `cargo-lock` 11.1, `semver` 1.0.28, `thiserror` 2.0.24, `time` 0.3, with rustc 1.101.0 in `rust-toolchain.toml`.
 
 Post-POC questions: the auth context variant name for external executables, and the RPC call that reads the contract spec.
