@@ -93,7 +93,7 @@ fn finding_to_result(finding: &Finding) -> Value {
         }
     });
     if let Some(location) = &finding.location {
-        let uri = location.file.to_string_lossy().replace('\\', "/");
+        let uri = encode_artifact_uri(&location.file.to_string_lossy());
         result["locations"] = json!([{
             "physicalLocation": {
                 "artifactLocation": { "uri": uri },
@@ -107,4 +107,57 @@ fn finding_to_result(finding: &Finding) -> Value {
         }]);
     }
     result
+}
+
+/// Encode a file path as a relative URI reference for `artifactLocation.uri`.
+///
+/// Path separators are preserved (Windows `\` becomes `/`). Every other byte
+/// that is not allowed unescaped in a URI path segment is percent-encoded,
+/// including spaces, `#`, `?`, literal `%` signs and non-ASCII bytes, so a
+/// filename such as `a #1` or `literal%20name` cannot be misread as a
+/// fragment or as an already-encoded name.
+fn encode_artifact_uri(path: &str) -> String {
+    let mut uri = String::with_capacity(path.len());
+    for &byte in path.as_bytes() {
+        match byte {
+            b'\\' => uri.push('/'),
+            // Unreserved characters, sub-delims, `:` and `@` (RFC 3986
+            // `pchar`), plus the `/` path separator, stay as they are.
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'.'
+            | b'_'
+            | b'~'
+            | b'!'
+            | b'$'
+            | b'&'
+            | b'\''
+            | b'('
+            | b')'
+            | b'*'
+            | b'+'
+            | b','
+            | b';'
+            | b'='
+            | b':'
+            | b'@'
+            | b'/' => uri.push(byte as char),
+            _ => {
+                uri.push('%');
+                uri.push(
+                    char::from_digit(u32::from(byte >> 4), 16)
+                        .unwrap_or('0')
+                        .to_ascii_uppercase(),
+                );
+                uri.push(
+                    char::from_digit(u32::from(byte & 0x0f), 16)
+                        .unwrap_or('0')
+                        .to_ascii_uppercase(),
+                );
+            }
+        }
+    }
+    uri
 }
