@@ -69,6 +69,51 @@ fn sarif_report() {
 }
 
 #[test]
+fn sarif_encodes_reserved_characters_in_artifact_paths() {
+    let cases = [
+        (
+            "fixtures/contracts/bell001_broken/src/lib.rs",
+            "fixtures/contracts/bell001_broken/src/lib.rs",
+        ),
+        (r"contracts\a #1\lib.rs", "contracts/a%20%231/lib.rs"),
+        ("contracts/what?/lib.rs", "contracts/what%3F/lib.rs"),
+        (
+            "contracts/literal%20name/lib.rs",
+            "contracts/literal%2520name/lib.rs",
+        ),
+        ("contracts/café/lib.rs", "contracts/caf%C3%A9/lib.rs"),
+    ];
+    for (path, expected_uri) in cases {
+        let mut report = sample_report();
+        report.findings[0].location.as_mut().unwrap().file = PathBuf::from(path);
+        let sarif = render(Format::Sarif, &report).unwrap();
+        assert!(
+            sarif.contains(&format!("\"uri\": \"{expected_uri}\"")),
+            "path {path:?} should encode to {expected_uri:?}, got:\n{sarif}"
+        );
+        // The original source region is preserved unchanged.
+        assert!(sarif.contains("\"startLine\": 11"));
+        assert!(sarif.contains("\"startColumn\": 38"));
+        assert!(sarif.contains("\"endLine\": 11"));
+        assert!(sarif.contains("\"endColumn\": 40"));
+    }
+
+    // JSON and text output keep the original path.
+    let mut report = sample_report();
+    report.findings[0].location.as_mut().unwrap().file = PathBuf::from("contracts/a #1/lib.rs");
+    let json = render(Format::Json, &report).unwrap();
+    assert!(json.contains("contracts/a #1/lib.rs"));
+    let text = render(Format::Text, &report).unwrap();
+    assert!(text.contains("contracts/a #1/lib.rs"));
+
+    // Findings without locations still omit the location.
+    report.findings[0].location = None;
+    let sarif = render(Format::Sarif, &report).unwrap();
+    assert!(!sarif.contains("\"locations\""));
+    assert!(!sarif.contains("artifactLocation"));
+}
+
+#[test]
 fn html_escapes_untrusted_fields_and_filters_source_links() {
     let mut report = sample_report();
     report.target.value = "<script>alert(1)</script>".into();
